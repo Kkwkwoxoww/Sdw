@@ -1,0 +1,360 @@
+javascript: (function () {
+  if (window.wikiWpmBotExists) {
+    alert("البوت شغال بالفعل!");
+    return;
+  }
+  window.wikiWpmBotExists = window.wikiWpmBotEnabled = true;
+  const btn = document.createElement("button");
+  Object.assign(btn.style, {
+    position: "fixed",
+    top: "10px",
+    left: "10px",
+    zIndex: "99999",
+    width: "20px",
+    height: "20px",
+    borderRadius: "50%",
+    border: "2px solid #fff",
+    backgroundColor: "#2ecc71",
+    cursor: "pointer",
+    boxShadow: "0 0 8px rgba(0,0,0,0.5)",
+  });
+  btn.id = "wpm-toggle-btn";
+  btn.title = "حالة السكربت: يعمل (أخضر)";
+  document.body.appendChild(btn);
+  btn.addEventListener("click", () => {
+    window.wikiWpmBotEnabled = !window.wikiWpmBotEnabled;
+    btn.style.backgroundColor = window.wikiWpmBotEnabled
+      ? "#2ecc71"
+      : "#e74c3c";
+    btn.title =
+      "حالة السكربت: " +
+      (window.wikiWpmBotEnabled ? "يعمل (أخضر)" : "متوقف (أحمر)");
+  });
+  const targetUrl =
+    "https://raw.githubusercontent.com/AL3ATEL/Wwweeeke/refs/heads/main/m8alatweke.txt";
+  const jabWords = [
+    "عاديه", "كتابه", "كثيره", "شمالي", "جنوبي", "خساره", "جريده", "مشكله", "طريق",
+    "قلبك", "حبيب", "جمله", "مقال", "عميل", "جديد", "وينه", "محمد", "خصيم", "نادر",
+    "شموخ", "رجال", "عليك", "كثير", "شروق", "ايام", "ايوه", "كتاب", "عروض", "طيار",
+    "قريب", "جميل", "خبير", "حياة", "سريع", "جرير", "كلب", "شمس", "وصل", "بحر",
+    "قلم", "برق", "ريح", "صقر", "سمك", "جبل", "حلم", "ملك", "باب", "صوت", "رسم",
+    "طير", "عسل", "بنت", "ضحك", "خبر", "ملح", "جبن", "علم", "وين", "كيف", "سور",
+    "جسم", "مشي", "ايه", "نفس", "جرس", "مسك", "فيك", "حي", "اسرع", "هيا", "عز",
+    "اكتب", "ولد", "لا", "روح", "خصم", "جلد", "اي", "دوس", "ادعس", "فوز", "تكلج",
+    "شيل", "هرب", "رتب", "اول", "خش", "في", "حق", "ولع", "كاتب", "تصير", "ركب",
+    "نور", "لعب", "حد", "روق", "وحش", "ضرب", "نهر", "ما", "جري", "حيك", "راس",
+    "رعد", "شيم", "واصل", "ركز", "خرج", "يبو", "سر", "نسخ", "مايك", "براد", "من",
+    "شد", "ليه", "مر", "حب", "طار", "وفر", "لي", "ليل", "شطب", "اصمل", "درس",
+    "بطل", "صح", "عيون", "كمل", "مدري", "احسك", "بس", "انت", "كل", "شوي", "الحين",
+    "يلا", "واحد", "من", "بطه", "عمري", "كله", "لك", "عليه", "خايف", "سهل", "يا شيخ",
+    "شلون", "ضمير", "عائلة", "الوضع", "حلو", "اشوفك", "ماعليك", "كنق", "شنب", "كيفك",
+    "مستمر", "فاخر", "تطير", "رقم", "اسلم", "شيخ", "طويله", "شويتين", "حرام", "اليوم",
+    "خفت", "مني", "تحسب", "اني", "بخليك", "حالك", "فحل", "شوف", "عيني", "بسيط",
+    "ادري", "تقول", "يا", "اركب",
+  ];
+  const defaultWords = [
+    "شمل", "طيب", "طير", "كيف", "كل", "شرح", "علي", "كف", "حب", "عصب", "صك", "سين",
+    "سور", "عين", "صح", "رد", "شي", "فن", "صمت", "سكت", "فم", "فاس", "شمس", "صوت",
+    "صيف", "صوف", "عقل", "درب", "سمع", "ظل", "رسم", "حلم", "قلم", "بوس", "دوس", "تم",
+    "ذهب", "قوي", "دب", "كثر", "صد", "من", "جبل", "هي", "باب", "كان", "بيت", "قمر",
+  ];
+  let currentSentence = "",
+    sentenceActive = false,
+    startTime = 0,
+    isCurrentKarrar = false,
+    isJabMode = false,
+    skipNextMatch = false; // متغير لمنع التشغيل الذاتي لرسالة البوت
+
+  let isTournamentActive = false;
+  let isWaitingForTournamentCount = false;
+  let tournamentTarget = 0;
+  let tournamentScores = {};
+  let tournamentTimeout = null;
+  let tournamentIdleTimeout = null;
+
+  function resetIdleTimeout() {
+    clearTimeout(tournamentIdleTimeout);
+    tournamentIdleTimeout = setTimeout(() => {
+      if (isTournamentActive) {
+        isTournamentActive = false;
+        sendToChat("انتهت الجولة لعدم وجود إجابات لمدة 3 دقائق.");
+        clearTimeout(tournamentTimeout);
+        sentenceActive = false;
+      }
+    }, 180000);
+  }
+
+  function startTournamentRound() {
+    clearTimeout(tournamentTimeout);
+    if (!isTournamentActive) return;
+    fetchAndSend(15, "wiki"); 
+    tournamentTimeout = setTimeout(() => {
+      if (isTournamentActive && sentenceActive) {
+        sendToChat("شطب");
+        setTimeout(() => startTournamentRound(), 1000);
+      }
+    }, 20150); 
+  }
+
+  function sendScoreboard() {
+    let sorted = Object.entries(tournamentScores).sort((a, b) => b[1] - a[1]);
+    if (sorted.length === 0) return;
+    let msg = "النشرة : " + sorted.map((s) => s[1] + " : " + s[0]).join(" ، ");
+    sendToChat(msg);
+  }
+
+  const rnd = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  function generateKarrarSentence(count) {
+    return Array.from(
+      { length: count },
+      () => rnd(defaultWords) + "(" + (Math.floor(Math.random() * 3) + 2) + ")"
+    ).join(" ");
+  }
+  function getKarrarExpected(s) {
+    return s
+      .split(/\s+/)
+      .map((p) => {
+        const m = p.match(/^([^\(]+)\((\d+)\)$/);
+        return m ? Array(+m[2]).fill(m[1].trim()).join(" ") : p;
+      })
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  async function fetchAndSend(n, mode) {
+    try {
+      isCurrentKarrar = mode === "karrar";
+      isJabMode = mode === "jab";
+      if (mode === "karrar") {
+        currentSentence = generateKarrarSentence(n > 0 ? n : 4);
+      } else if (mode === "jab") {
+        const count = n > 0 ? n : Math.floor(Math.random() * (15 - 7 + 1)) + 7;
+        const selected = [...jabWords]
+          .sort(() => 0.5 - Math.random())
+          .slice(0, count);
+        currentSentence = selected.join(" ");
+        sendToChat("ق4");
+        setTimeout(() => {
+          skipNextMatch = true; // تفعيل التخطي قبل الإرسال
+          sendToChat(selected.join(" ، "));
+          startTime = performance.now();
+          sentenceActive = true;
+        }, 150);
+        return;
+      } else {
+        const data = (await (await fetch(targetUrl)).text())
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean);
+        let line = rnd(data);
+        if (n > 0) {
+          const words = line.split(/\s+/).filter(Boolean);
+          let clean = 0,
+            end = 0;
+          for (let i = 0; i < words.length; i++) {
+            if (words[i].replace(/[،,.\/#!$%\^&\*;:{}=\-_`~()؟]/g, "").trim())
+              clean++;
+            if (clean === n) {
+              end = i + 1;
+              break;
+            }
+          }
+          currentSentence = clean < n ? line : words.slice(0, end).join(" ");
+        } else {
+          const words = line.split(/\s+/).filter(Boolean);
+          let totalClean = words.reduce((acc, w) => acc + (w.replace(/[،,.\/#!$%\^&\*;:{}=\-_`~()؟]/g, "").trim() ? 1 : 0), 0);
+          if (totalClean >= 20) {
+            let cleanCount = 0;
+            let endIdx = 0;
+            const rndLen = Math.floor(Math.random() * (19 - 8 + 1)) + 8;
+            for (let i = 0; i < words.length; i++) {
+              if (words[i].replace(/[،,.\/#!$%\^&\*;:{}=\-_`~()؟]/g, "").trim()) cleanCount++;
+              if (cleanCount === rndLen) { endIdx = i + 1; break; }
+            }
+            currentSentence = endIdx > 0 ? words.slice(0, endIdx).join(" ") : line;
+          } else {
+            currentSentence = line;
+          }
+        }
+      }
+      sendToChat("ق4");
+      setTimeout(() => {
+        skipNextMatch = true; // تفعيل التخطي قبل الإرسال
+        sendToChat(currentSentence);
+        startTime = performance.now();
+        sentenceActive = true;
+      }, 150);
+    } catch (e) {
+      console.error("خطأ في جلب البيانات:", e);
+    }
+  }
+  function sendToChat(text) {
+    const input = document.querySelector("#tbox"),
+      btn =
+        document.querySelector(".btn-primary") ||
+        document.querySelector("#sendbtn");
+    if (!input) return;
+    input.value = text;
+    ["input", "change"].forEach((ev) =>
+      input.dispatchEvent(new Event(ev, { bubbles: true }))
+    );
+    setTimeout(() => {
+      if (typeof Tsend_TIGERHOST_UPLOAD === "function")
+        Tsend_TIGERHOST_UPLOAD();
+      else if (btn) btn.click();
+      else
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            bubbles: true,
+            cancelable: true,
+            keyCode: 13,
+            key: "Enter",
+          })
+        );
+    }, 10);
+  }
+  const chatBox = document.querySelector("#d2");
+  if (!chatBox) {
+    alert("لم يتم العثور على صندوق الشات");
+    return;
+  }
+  new MutationObserver((mutations) => {
+    if (!window.wikiWpmBotEnabled) return;
+    for (const m of mutations) {
+      for (const node of m.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const msgNode =
+          node.querySelector(".u-msg") || node.querySelector(".msg") || node;
+        let fullText = node.textContent || "";
+        let cleanMsg = (msgNode.textContent || "").trim();
+        const nameEl = node.querySelector(".u-name");
+        if (nameEl)
+          cleanMsg = cleanMsg
+            .replace(nameEl.textContent, "")
+            .replace(/[:\s]/g, "")
+            .trim();
+
+        if ((cleanMsg === "جولة!" || cleanMsg === "جوله!") && !isTournamentActive) {
+          isWaitingForTournamentCount = true;
+          sendToChat("من كم تبي الجولة؟");
+          return;
+        }
+        if (isWaitingForTournamentCount && !isNaN(cleanMsg) && cleanMsg !== "") {
+          let num = parseInt(cleanMsg);
+          if (num > 0 && num <= 50) {
+            tournamentTarget = num;
+            isWaitingForTournamentCount = false;
+            isTournamentActive = true;
+            tournamentScores = {};
+            sendToChat("تم الجولة بدت من " + num);
+            setTimeout(() => {
+              resetIdleTimeout();
+              startTournamentRound();
+            }, 1000);
+          }
+          return;
+        }
+
+        if (cleanMsg.startsWith("ويكي")) {
+          const n = parseInt(cleanMsg.split(/\s+/)[1]) || 0;
+          sentenceActive = false;
+          fetchAndSend(n, "wiki");
+          return;
+        }
+        if (cleanMsg.startsWith("كرر")) {
+          const n = parseInt(cleanMsg.split(/\s+/)[1]) || 4;
+          sentenceActive = false;
+          fetchAndSend(n, "karrar");
+          return;
+        }
+        if (cleanMsg.startsWith("جب")) {
+          const n = parseInt(cleanMsg.split(/\s+/)[1]) || 0;
+          sentenceActive = false;
+          fetchAndSend(n, "jab");
+          return;
+        }
+        
+        if (sentenceActive) {
+          if (isJabMode && (fullText.includes("،") || fullText.includes(",")))
+            continue;
+
+          const target = isCurrentKarrar
+            ? getKarrarExpected(currentSentence)
+            : currentSentence;
+
+          const normalize = (str) => {
+            return str
+              .replace(/[أإآٱ]/g, "ا")
+              .replace(/ة/g, "ه")
+              .replace(/[ىئ]/g, "ي")
+              .replace(/[،,.\/#!$%\^&\*;:{}=\-_`~()؟]/g, "")
+              .replace(/\s+/g, " ")
+              .trim();
+          };
+
+          const normUser = normalize(fullText);
+          const normTarget = normalize(target);
+
+          const userWords = normUser.split(/\s+/).filter(Boolean);
+          const targetWords = normTarget.split(/\s+/).filter(Boolean);
+
+          let tempUser = [...userWords];
+          const isMatch = targetWords.length > 0 && targetWords.every(word => {
+            const idx = tempUser.indexOf(word);
+            if (idx !== -1) {
+              tempUser.splice(idx, 1);
+              return true;
+            }
+            return false;
+          });
+                
+          if (isMatch) {
+            // تحقق ما إذا كانت هذه الرسالة هي السؤال الذي أرسله البوت نفسه لتخطيها
+            if (skipNextMatch) {
+              skipNextMatch = false;
+              continue;
+            }
+
+            sentenceActive = false;
+            const dur = (performance.now() - startTime) / 1000;
+            const wc = targetWords.length;
+            const wpm = Math.round((wc / dur) * 60) + 20;
+            const nameEl2 =
+              node.querySelector(".u-name") ||
+              node.querySelector("b") ||
+              node.querySelector("span");
+            const name = nameEl2
+              ? nameEl2.textContent.trim().replace(/[:\s]/g, "")
+              : "شخص ما";
+
+            if (isTournamentActive) {
+              clearTimeout(tournamentTimeout);
+              tournamentScores[name] = (tournamentScores[name] || 0) + 1;
+              resetIdleTimeout();
+
+              if (tournamentScores[name] >= tournamentTarget) {
+                isTournamentActive = false;
+                clearTimeout(tournamentIdleTimeout);
+                setTimeout(() => sendToChat("م4"), 50);
+                setTimeout(() => sendToChat("م4"), 200);
+                setTimeout(() => sendToChat("م4"), 350);
+                setTimeout(() => sendToChat("مبروك الفائز في الجولة " + name + " يعطيكم العافية كل من شارك بالجولة"), 1500);
+              } else {
+                setTimeout(() => sendToChat("لـــ " + name + " / " + wpm), 50);
+                setTimeout(() => sendScoreboard(), 1000);
+                setTimeout(() => startTournamentRound(), 5000); 
+              }
+            } else {
+              setTimeout(
+                () => sendToChat("كفو يا " + name + " سرعتك هي / " + wpm),
+                50
+              );
+            }
+            return;
+          }
+        }
+      }
+    }
+  }).observe(chatBox, { childList: true, subtree: true });
+  alert("تم تشغيل السكربت بنجاح وتفعيل وضع السرعة القصوى ⚡!");
+})();
